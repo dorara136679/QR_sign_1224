@@ -1,0 +1,2439 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="sticker">
+  <title>課堂互動簽到牆 — 即時 QR 手寫簽名系統</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..900;1,9..40,400..900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@1.43.0/dist/umd/lucide.min.js" defer></script>
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces (Sticker) */
+      --background: #fef7ff;
+      --surface-container-low: #ffffff;
+      --surface-container: #f8eef8;
+      --surface-container-high: #f2e8f2;
+
+      /* Ink */
+      --on-surface: #2e1a28;
+      --on-surface-variant: #604868;
+
+      /* Rules */
+      --outline: #907898;
+      --outline-variant: #dcc8e0;
+
+      /* Accents */
+      --primary: #c2207f;
+      --on-primary: #ffffff;
+      --primary-container: #f080c0;
+      --on-primary-container: #2e1a28;
+      --secondary: #7c52aa;
+      --on-secondary: #ffffff;
+      --secondary-container: #ede4f7;
+      --tertiary: #0096cc;
+      --tertiary-container: #e0f5fc;
+      --error: #c53030;
+      --on-error: #ffffff;
+      --error-container: #fde8e8;
+
+      /* Data series */
+      --data-1: #c2207f;
+      --data-2: #7c52aa;
+      --data-3: #0096cc;
+      --data-4: #d96a00;
+      --data-context: #c8b8d0;
+
+      /* Semantic tokens */
+      --positive: #15803d;
+      --positive-container: #dcfce7;
+      --warning: #b45309;
+      --warning-container: #fef3c7;
+      --focus: var(--primary);
+
+      /* Fonts */
+      --font-headline: 'Noto Sans TC', 'DM Sans', sans-serif;
+      --font-body: 'Noto Sans TC', 'DM Sans', sans-serif;
+      --font-label: 'Noto Sans TC', 'DM Sans', sans-serif;
+
+      /* Shape */
+      --rounded: 1rem;
+      --rounded-lg: 2rem;
+      --rounded-full: 9999px;
+
+      /* Style effects */
+      --shadow-pink: 0 4px 16px rgb(224 64 160 / 0.2);
+      --shadow-pink-deep: 0 10px 28px rgb(224 64 160 / 0.32);
+      --shadow-grape: 0 4px 16px rgb(124 82 170 / 0.2);
+      --shadow-grape-deep: 0 10px 26px rgb(124 82 170 / 0.3);
+      --shadow-sky: 0 4px 16px rgb(0 150 204 / 0.2);
+      --shadow-sky-deep: 0 10px 26px rgb(0 150 204 / 0.3);
+      --pop-scale: scale(1.03);
+      --lift: translateY(-4px);
+      --ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+      /* Type scale (Focused Tool) */
+      --display-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.35rem);
+      --headline-size: clamp(1.25rem, 1.1rem + 0.5vw, 1.5rem);
+      --subhead-size: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+      --body-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1rem);
+      --label-size: 0.75rem;
+      --counter-size: clamp(3.25rem, 2.5rem + 3vw, 4.75rem);
+
+      /* Spacing scale (4pt base) */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+      --space-2xl: 4rem;
+      --space-3xl: 6rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+      --dur-long: 420ms;
+    }
+
+    /* Base reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { overflow-x: clip; margin: 0; padding: 0; }
+    header { position: static !important; }
+
+    body {
+      background-color: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .page-grid {
+      display: grid;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
+      max-width: 1200px;
+      margin: 0 auto;
+      overflow: hidden;
+    }
+    .page-grid * { min-width: 0; }
+
+    /* Top Control Bar */
+    .top-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      box-shadow: var(--shadow-pink);
+      padding: var(--space-md) var(--space-lg);
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .session-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 700;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+    }
+
+    .sync-status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      background: var(--positive-container);
+      color: var(--positive);
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 700;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+    }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: var(--rounded-full);
+      background: var(--positive);
+      display: inline-block;
+    }
+
+    /* Segmented Mode Switcher */
+    .mode-switcher {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface-container-high);
+      padding: var(--space-xs);
+      border-radius: var(--rounded-full);
+      gap: var(--space-xs);
+    }
+
+    .mode-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-lg);
+      border: none;
+      border-radius: var(--rounded-full);
+      background: transparent;
+      color: var(--on-surface-variant);
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  background-color var(--dur-short) var(--ease-in-out),
+                  color var(--dur-short) var(--ease-in-out),
+                  box-shadow var(--dur-short) var(--ease-out);
+    }
+
+    .mode-btn:hover {
+      transform: var(--pop-scale);
+      color: var(--on-surface);
+    }
+
+    .mode-btn[aria-pressed="true"] {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-pink);
+    }
+
+    /* Typography */
+    .display {
+      font-family: var(--font-headline);
+      font-weight: 900;
+      font-size: var(--display-size);
+      line-height: 1.12;
+      margin: 0;
+      color: var(--on-surface);
+    }
+
+    .display em {
+      font-style: normal;
+      color: var(--primary);
+    }
+
+    .section-heading {
+      font-family: var(--font-headline);
+      font-weight: 800;
+      font-size: var(--headline-size);
+      line-height: 1.25;
+      margin: 0;
+      color: var(--on-surface);
+    }
+
+    .kicker-label {
+      display: inline-block;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 700;
+      color: var(--on-surface-variant);
+      margin-bottom: var(--space-xs);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-sm);
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-lg);
+      border: none;
+      border-radius: var(--rounded-full);
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out),
+                  background-color var(--dur-short) var(--ease-out);
+    }
+
+    .btn:hover:not(:disabled) {
+      transform: var(--pop-scale);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+      box-shadow: var(--shadow-pink);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      box-shadow: var(--shadow-pink-deep);
+    }
+
+    .btn-secondary {
+      background: var(--secondary);
+      color: var(--on-secondary);
+      box-shadow: var(--shadow-grape);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      box-shadow: var(--shadow-grape-deep);
+    }
+
+    .btn-soft {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border: 2px solid var(--outline-variant);
+    }
+
+    .btn-soft:hover:not(:disabled) {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    .btn-quiet {
+      background: transparent;
+      color: var(--primary);
+      padding: var(--space-sm) var(--space-md);
+    }
+
+    .btn-quiet:hover:not(:disabled) {
+      background: var(--surface-container);
+    }
+
+    .btn-danger-soft {
+      background: var(--error-container);
+      color: var(--error);
+    }
+
+    /* Views */
+    .view-panel[hidden] {
+      display: none !important;
+    }
+
+    /* Host View Layout (Asymmetric Hero Grid) */
+    .host-hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: stretch;
+    }
+
+    .card {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded);
+      box-shadow: var(--shadow-pink);
+      padding: var(--space-lg);
+    }
+
+    .card-lg {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-xl);
+    }
+
+    .card-pink { box-shadow: var(--shadow-pink); }
+    .card-sky { box-shadow: var(--shadow-sky); }
+    .card-grape { box-shadow: var(--shadow-grape); }
+
+    /* Counter Panel */
+    .counter-panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-lg);
+    }
+
+    .hero-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .course-subtitle {
+      margin: var(--space-sm) 0 0;
+      color: var(--on-surface-variant);
+      max-width: 56ch;
+    }
+
+    /* Inline Course Settings Drawer */
+    .course-settings {
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md) var(--space-lg);
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.8fr) auto;
+      gap: var(--space-md);
+      align-items: end;
+    }
+
+    .course-settings[hidden] {
+      display: none;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+    }
+
+    .field-label {
+      font-size: var(--label-size);
+      font-weight: 700;
+      color: var(--on-surface);
+      padding-left: var(--space-sm);
+    }
+
+    .pill-input {
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline);
+      background: var(--surface-container-low);
+      color: var(--on-surface);
+      width: 100%;
+      transition: border-color var(--dur-micro) var(--ease-out),
+                  box-shadow var(--dur-micro) var(--ease-out);
+    }
+
+    .pill-input:focus {
+      border-color: var(--primary);
+      box-shadow: var(--shadow-pink);
+      outline: none;
+    }
+
+    .pill-input.is-error {
+      border-color: var(--error);
+    }
+
+    .field-error {
+      font-size: var(--label-size);
+      font-weight: 700;
+      color: var(--error);
+      padding-left: var(--space-sm);
+      margin-top: var(--space-xs);
+    }
+
+    .field-error[hidden] {
+      display: none;
+    }
+
+    /* Live Counter Display */
+    .counter-showcase {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      gap: var(--space-lg);
+      align-items: center;
+      background: var(--surface-container);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+    }
+
+    .counter-number-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-xs);
+    }
+
+    .counter-number {
+      font-family: var(--font-headline);
+      font-weight: 900;
+      font-size: var(--counter-size);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--primary);
+      display: inline-block;
+      transform-origin: center bottom;
+    }
+
+    .counter-number.is-bouncing {
+      animation: counterBounce 460ms var(--ease-bounce);
+    }
+
+    @keyframes counterBounce {
+      0% { transform: scale(1); }
+      35% { transform: scale(1.26) translateY(-6px); }
+      65% { transform: scale(0.95); }
+      100% { transform: scale(1); }
+    }
+
+    .counter-unit {
+      font-weight: 800;
+      font-size: var(--subhead-size);
+      color: var(--on-surface);
+    }
+
+    .progress-block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: var(--space-sm);
+      font-size: var(--label-size);
+      font-weight: 700;
+      color: var(--on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 16px;
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-full);
+      overflow: hidden;
+      padding: 3px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--tertiary);
+      border-radius: var(--rounded-full);
+      transition: width var(--dur-long) var(--ease-bounce);
+    }
+
+    .latest-ticker {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .latest-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-sm);
+      background: var(--secondary-container);
+      color: var(--secondary);
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      font-weight: 700;
+      font-size: var(--label-size);
+    }
+
+    /* QR Interactive Panel */
+    .qr-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: var(--space-md);
+    }
+
+    .qr-trigger-card {
+      width: 100%;
+      background: var(--surface-container);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-md);
+      cursor: pointer;
+      border: 2px dashed var(--secondary);
+      text-align: center;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out),
+                  border-color var(--dur-short) var(--ease-out);
+    }
+
+    .qr-trigger-card:hover {
+      transform: var(--lift);
+      box-shadow: var(--shadow-sky-deep);
+      border-color: var(--primary);
+    }
+
+    .qr-trigger-card:active {
+      transform: scale(0.98);
+    }
+
+    .qr-frame {
+      background: var(--surface-container-low);
+      padding: var(--space-md);
+      border-radius: var(--rounded);
+      box-shadow: var(--shadow-sky);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-svg {
+      width: 168px;
+      height: 168px;
+      display: block;
+    }
+
+    .qr-hint-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      font-weight: 700;
+      font-size: var(--label-size);
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+    }
+
+    .qr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      width: 100%;
+    }
+
+    .qr-actions .btn {
+      flex: 1 1 auto;
+    }
+
+    /* Gallery Section */
+    .gallery-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+      margin-top: var(--space-md);
+    }
+
+    .gallery-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: var(--space-md);
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      padding: var(--space-lg);
+      box-shadow: var(--shadow-grape);
+    }
+
+    .gallery-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: var(--space-sm);
+    }
+
+    .search-wrap {
+      min-width: 220px;
+    }
+
+    .pill-select {
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-xl) var(--space-sm) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: 2px solid var(--outline);
+      background: var(--surface-container);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Signature Cards Grid */
+    .signature-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+      gap: var(--space-lg);
+    }
+
+    .sig-card-wrap {
+      container-type: inline-size;
+    }
+
+    .sig-card {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded);
+      box-shadow: var(--shadow-pink);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      cursor: pointer;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out);
+    }
+
+    .sig-card-wrap:nth-child(3n+2) .sig-card {
+      box-shadow: var(--shadow-sky);
+    }
+
+    .sig-card-wrap:nth-child(3n+3) .sig-card {
+      box-shadow: var(--shadow-grape);
+    }
+
+    .sig-card:hover {
+      transform: var(--lift);
+    }
+
+    .sig-card.is-entering {
+      animation: cardSlideIn 440ms var(--ease-bounce) both;
+    }
+
+    @keyframes cardSlideIn {
+      0% {
+        opacity: 0;
+        transform: translateY(24px) scale(0.92);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    .sig-paper {
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-sm);
+      position: relative;
+      overflow: hidden;
+      aspect-ratio: 600 / 260;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .sig-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .sig-new-badge {
+      position: absolute;
+      top: var(--space-sm);
+      right: var(--space-sm);
+      background: var(--primary);
+      color: var(--on-primary);
+      font-size: var(--label-size);
+      font-weight: 800;
+      padding: 2px var(--space-sm);
+      border-radius: var(--rounded-full);
+    }
+
+    .sig-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+
+    .sig-student-name {
+      font-weight: 800;
+      font-size: var(--subhead-size);
+      color: var(--on-surface);
+      margin: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .sig-student-meta {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+      margin-top: var(--space-xs);
+    }
+
+    .student-id-tag {
+      display: inline-block;
+      border: 1.5px solid var(--secondary);
+      color: var(--secondary);
+      font-size: var(--label-size);
+      font-weight: 700;
+      padding: 1px var(--space-sm);
+      border-radius: var(--rounded-full);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sig-time {
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Empty State */
+    .empty-state {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      box-shadow: var(--shadow-sky);
+      padding: var(--space-2xl) var(--space-lg);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-md);
+    }
+
+    .empty-state[hidden] {
+      display: none;
+    }
+
+    .empty-icon-circle {
+      width: 68px;
+      height: 68px;
+      border-radius: var(--rounded-full);
+      background: var(--surface-container);
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .empty-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: var(--space-sm);
+    }
+
+    /* Mobile Signature View */
+    .mobile-shell-wrap {
+      display: flex;
+      justify-content: center;
+      padding-block: var(--space-sm);
+    }
+
+    .mobile-device-card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      box-shadow: var(--shadow-pink-deep);
+      padding: var(--space-xl);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
+    }
+
+    .mobile-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .mobile-form-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+      gap: var(--space-md);
+    }
+
+    .quick-fill-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+    }
+
+    .chip-btn {
+      min-height: 36px;
+      padding: var(--space-xs) var(--space-md);
+      border-radius: var(--rounded-full);
+      border: 1.5px solid var(--outline-variant);
+      background: var(--surface-container);
+      color: var(--on-surface-variant);
+      font-size: var(--label-size);
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  border-color var(--dur-micro) var(--ease-out),
+                  color var(--dur-micro) var(--ease-out);
+    }
+
+    .chip-btn:hover {
+      transform: var(--pop-scale);
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Canvas Pad */
+    .pad-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+    }
+
+    .canvas-stage {
+      position: relative;
+      background: var(--surface-container);
+      border: 2.5px dashed var(--outline);
+      border-radius: var(--rounded);
+      overflow: hidden;
+      width: 100%;
+      aspect-ratio: 600 / 260;
+      min-height: 200px;
+      touch-action: none;
+      transition: border-color var(--dur-micro) var(--ease-out),
+                  box-shadow var(--dur-micro) var(--ease-out);
+    }
+
+    .canvas-stage.is-drawing {
+      border-style: solid;
+      border-color: var(--primary);
+      box-shadow: var(--shadow-pink);
+    }
+
+    .canvas-stage.is-error {
+      border-color: var(--error);
+    }
+
+    #signature-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    .canvas-watermark {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-xs);
+      pointer-events: none;
+      color: var(--on-surface-variant);
+      font-weight: 600;
+      transition: opacity var(--dur-short) var(--ease-out);
+    }
+
+    .canvas-watermark.is-hidden {
+      opacity: 0;
+    }
+
+    /* Drawing Toolbar */
+    .draw-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+      background: var(--surface-container);
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--rounded);
+    }
+
+    .color-palette {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+
+    .color-swatch {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--rounded-full);
+      border: 3px solid var(--surface-container-low);
+      cursor: pointer;
+      position: relative;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  box-shadow var(--dur-short) var(--ease-out);
+    }
+
+    .color-swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .color-swatch[aria-pressed="true"] {
+      transform: scale(1.16);
+      box-shadow: 0 0 0 3px var(--on-surface);
+    }
+
+    .swatch-plum { background: var(--on-surface); }
+    .swatch-pink { background: var(--data-1); }
+    .swatch-grape { background: var(--data-2); }
+    .swatch-sky { background: var(--data-3); }
+    .swatch-tangerine { background: var(--data-4); }
+
+    .stroke-tools {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+      flex-wrap: wrap;
+    }
+
+    .width-btn {
+      min-height: 36px;
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--rounded-full);
+      border: 1.5px solid var(--outline-variant);
+      background: var(--surface-container-low);
+      font-size: var(--label-size);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .width-btn[aria-pressed="true"] {
+      background: var(--secondary);
+      color: var(--on-secondary);
+      border-color: var(--secondary);
+    }
+
+    /* Success Celebration State inside Mobile View */
+    .success-celebration {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: var(--space-md);
+      padding-block: var(--space-md);
+      animation: cardSlideIn 420ms var(--ease-bounce);
+    }
+
+    .success-celebration[hidden] {
+      display: none;
+    }
+
+    .success-badge-circle {
+      width: 84px;
+      height: 84px;
+      border-radius: var(--rounded-full);
+      background: var(--positive-container);
+      color: var(--positive);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: var(--shadow-sky);
+      animation: counterBounce 500ms var(--ease-bounce);
+    }
+
+    .success-preview-card {
+      width: 100%;
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md);
+    }
+
+    /* Inline Inspection Drawer for Clicking a Signature Card */
+    .inspect-panel {
+      background: var(--surface-container-low);
+      border-radius: var(--rounded-lg);
+      box-shadow: var(--shadow-pink-deep);
+      padding: var(--space-lg);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-md);
+      animation: cardSlideIn 320ms var(--ease-bounce);
+    }
+
+    .inspect-panel[hidden] {
+      display: none;
+    }
+
+    .inspect-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-md);
+      flex-wrap: wrap;
+    }
+
+    .inspect-canvas-box {
+      background: var(--surface-container);
+      border-radius: var(--rounded);
+      padding: var(--space-md);
+      max-width: 640px;
+      width: 100%;
+      margin-inline: auto;
+      aspect-ratio: 600 / 260;
+    }
+
+    /* Toast Banner */
+    .live-toast {
+      position: fixed;
+      bottom: var(--space-lg);
+      right: var(--space-lg);
+      background: var(--on-surface);
+      color: var(--on-primary);
+      padding: var(--space-sm) var(--space-lg);
+      border-radius: var(--rounded-full);
+      box-shadow: var(--shadow-pink-deep);
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-sm);
+      z-index: 50;
+      transform: translateY(120%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform var(--dur-short) var(--ease-bounce),
+                  opacity var(--dur-short) var(--ease-out);
+    }
+
+    .live-toast.is-visible {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Container Queries & Responsive Breakpoints */
+    @container (max-width: 240px) {
+      .sig-card-footer {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+    }
+
+    @media (max-width: 880px) {
+      .host-hero-grid {
+        grid-template-columns: 1fr;
+      }
+      .course-settings {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .page-grid {
+        padding: var(--space-sm);
+        gap: var(--space-md);
+      }
+      .top-bar {
+        padding: var(--space-md);
+      }
+      .mode-switcher {
+        width: 100%;
+      }
+      .mode-btn {
+        flex: 1 1 0;
+        padding: var(--space-sm) var(--space-md);
+        font-size: var(--label-size);
+      }
+      .card-lg {
+        padding: var(--space-lg);
+      }
+      .counter-showcase {
+        grid-template-columns: 1fr;
+      }
+      .mobile-device-card {
+        padding: var(--space-lg);
+      }
+      .mobile-form-grid {
+        grid-template-columns: 1fr;
+      }
+      .live-toast {
+        left: var(--space-md);
+        right: var(--space-md);
+        justify-content: center;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
+    @keyframes strokeReveal {
+      to { stroke-dashoffset: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page-grid">
+    <!-- Top Mode Switcher & Status Header -->
+    <header class="top-bar" aria-label="模式切換與即時連線列">
+      <div class="brand-cluster">
+        <span class="session-pill">
+          <i data-lucide="sparkles" aria-hidden="true" width="16" height="16"></i>
+          <span id="header-room-code">課堂場次 #CLASS-2026</span>
+        </span>
+        <span class="sync-status" id="sync-status-badge">
+          <span class="sync-dot" aria-hidden="true"></span>
+          <span>即時同步就緒 · BroadcastChannel</span>
+        </span>
+      </div>
+
+      <nav class="mode-switcher" aria-label="切換大螢幕或手機簽名模式">
+        <button type="button" class="mode-btn" id="btn-mode-host" aria-pressed="true" onclick="switchMode('host')">
+          <i data-lucide="monitor" aria-hidden="true" width="18" height="18"></i>
+          <span>大螢幕看板</span>
+        </button>
+        <button type="button" class="mode-btn" id="btn-mode-mobile" aria-pressed="false" onclick="switchMode('mobile')">
+          <i data-lucide="smartphone" aria-hidden="true" width="18" height="18"></i>
+          <span>手機簽名板</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- HOST VIEW -->
+    <main id="view-host" class="view-panel" aria-label="大螢幕看板模式">
+      <section class="host-hero-grid" aria-label="即時簽到統計與 QR Code">
+        <!-- Left: Live Counter & Course Info -->
+        <div class="card-lg card-pink counter-panel">
+          <div>
+            <div class="hero-title-row">
+              <div>
+                <span class="kicker-label">課堂即時出席看板</span>
+                <h1 class="display" id="host-course-title">互動設計工作坊：<em>即時簽到牆</em></h1>
+                <p class="course-subtitle" id="host-course-desc">同學掃描右側 QR Code 或點選模擬簽名，手寫簽名將即時同步並展示於下方藝廊。</p>
+              </div>
+              <button type="button" class="btn btn-soft" id="btn-toggle-settings" aria-expanded="false" onclick="toggleCourseSettings()">
+                <i data-lucide="sliders-horizontal" aria-hidden="true" width="16" height="16"></i>
+                <span>設定課程</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Collapsible Inline Course Settings -->
+          <div id="course-settings-panel" class="course-settings" hidden>
+            <div class="field-group">
+              <label for="input-course-name" class="field-label">課程或活動名稱</label>
+              <input type="text" id="input-course-name" class="pill-input" value="互動設計工作坊：即時簽到牆" maxlength="40">
+            </div>
+            <div class="field-group">
+              <label for="input-target-count" class="field-label">應到人數目標</label>
+              <input type="number" id="input-target-count" class="pill-input" value="32" min="1" max="500">
+            </div>
+            <button type="button" class="btn btn-primary" onclick="saveCourseSettings()">
+              <i data-lucide="check" aria-hidden="true" width="16" height="16"></i>
+              <span>套用設定</span>
+            </button>
+          </div>
+
+          <!-- Live Counter & Progress Bar -->
+          <div class="counter-showcase">
+            <div class="counter-number-wrap" aria-live="polite">
+              <span class="counter-number" id="host-counter-value">0</span>
+              <span class="counter-unit">位已簽到</span>
+            </div>
+            <div class="progress-block">
+              <div class="progress-meta">
+                <span>班級出席進度</span>
+                <span id="host-progress-label">0 / 32 人 (0%)</span>
+              </div>
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="host-progress-bar">
+                <div class="progress-fill" id="host-progress-fill"></div>
+              </div>
+              <div class="latest-ticker">
+                <span class="latest-badge" id="host-latest-badge">
+                  <i data-lucide="radio" aria-hidden="true" width="14" height="14"></i>
+                  <span id="host-latest-text">等待第一位同學報到中…</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Interactive QR Code Card -->
+        <aside class="card-lg card-sky qr-panel" aria-label="QR Code 掃描簽到區">
+          <div class="qr-trigger-card" role="button" tabindex="0" id="qr-clickable-box"
+               aria-label="點擊 QR Code 直接模擬手機簽名"
+               onclick="switchMode('mobile')"
+               onkeydown="handleQrKeydown(event)">
+            <span class="qr-hint-pill">
+              <i data-lucide="mouse-pointer-click" aria-hidden="true" width="15" height="15"></i>
+              <span>點擊 QR Code 或按鈕即可直接模擬手機簽名</span>
+            </span>
+            <div class="qr-frame">
+              <svg id="qr-code-svg" class="qr-svg" viewBox="0 0 25 25" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+            </div>
+            <div>
+              <strong id="qr-caption-title">手機掃描立即手寫簽到</strong>
+              <div class="sig-time">免安裝 App · 觸控手寫即時上牆</div>
+            </div>
+          </div>
+
+          <div class="qr-actions">
+            <button type="button" class="btn btn-primary" onclick="switchMode('mobile')">
+              <i data-lucide="pen-tool" aria-hidden="true" width="18" height="18"></i>
+              <span>模擬手機簽名</span>
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="simulateRandomStudent()">
+              <i data-lucide="wand-2" aria-hidden="true" width="18" height="18"></i>
+              <span>模擬同學報到 (+1)</span>
+            </button>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Live Signature Gallery -->
+      <section class="gallery-section" aria-label="即時簽到藝廊">
+        <div class="gallery-toolbar">
+          <div>
+            <span class="kicker-label">LIVE SIGNATURE GALLERY</span>
+            <h2 class="section-heading">即時簽到藝廊</h2>
+          </div>
+
+          <div class="gallery-controls">
+            <div class="field-group search-wrap">
+              <label for="gallery-search" class="field-label">搜尋姓名或學號</label>
+              <input type="search" id="gallery-search" class="pill-input" placeholder="輸入關鍵字篩選…" oninput="renderGallery()">
+            </div>
+            <div class="field-group">
+              <label for="gallery-sort" class="field-label">排序方式</label>
+              <select id="gallery-sort" class="pill-select" onchange="renderGallery()">
+                <option value="newest">最新簽到優先</option>
+                <option value="oldest">最早簽到優先</option>
+                <option value="studentId">依學號排序</option>
+              </select>
+            </div>
+            <button type="button" class="btn btn-soft" onclick="exportAttendanceCsv()">
+              <i data-lucide="download" aria-hidden="true" width="16" height="16"></i>
+              <span>匯出名冊</span>
+            </button>
+            <button type="button" class="btn btn-danger-soft" id="btn-clear-all" onclick="clearAllCheckins(this)">
+              <i data-lucide="trash-2" aria-hidden="true" width="16" height="16"></i>
+              <span>清空紀錄</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Inline Signature Inspector (shows when user clicks a card) -->
+        <div id="inspect-panel" class="inspect-panel" hidden>
+          <div class="inspect-header">
+            <div>
+              <span class="kicker-label">簽名筆跡放大檢視</span>
+              <h3 class="section-heading" id="inspect-student-title">學生姓名</h3>
+            </div>
+            <div class="gallery-controls">
+              <button type="button" class="btn btn-secondary" onclick="replayInspectedStroke()">
+                <i data-lucide="play" aria-hidden="true" width="16" height="16"></i>
+                <span>重播手寫筆跡</span>
+              </button>
+              <button type="button" class="btn btn-soft" onclick="closeInspectPanel()">
+                <i data-lucide="x" aria-hidden="true" width="16" height="16"></i>
+                <span>關閉</span>
+              </button>
+            </div>
+          </div>
+          <div class="inspect-canvas-box">
+            <svg id="inspect-svg" class="sig-svg" viewBox="0 0 600 260" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div id="gallery-empty" class="empty-state">
+          <div class="empty-icon-circle">
+            <i data-lucide="signature" aria-hidden="true" width="32" height="32"></i>
+          </div>
+          <div>
+            <h3 class="section-heading">藝廊目前尚未有簽名卡片</h3>
+            <p class="course-subtitle">點擊上方 QR Code 或切換至「手機簽名板」完成第一筆手寫簽到，或直接試試模擬同學報到！</p>
+          </div>
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" onclick="switchMode('mobile')">
+              <i data-lucide="smartphone" aria-hidden="true" width="18" height="18"></i>
+              <span>前往手機模擬簽名</span>
+            </button>
+            <button type="button" class="btn btn-secondary" onclick="loadSampleStudents()">
+              <i data-lucide="users" aria-hidden="true" width="18" height="18"></i>
+              <span>載入 3 位示範同學簽名</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Cards Grid -->
+        <div id="signature-grid" class="signature-grid" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <!-- MOBILE SIGNATURE VIEW -->
+    <main id="view-mobile" class="view-panel" aria-label="手機手寫簽名模式" hidden>
+      <div class="mobile-shell-wrap">
+        <section class="mobile-device-card">
+          <div class="mobile-header">
+            <div>
+              <span class="kicker-label">手機端手寫簽到</span>
+              <h1 class="section-heading" id="mobile-course-heading">互動設計工作坊：即時簽到牆</h1>
+            </div>
+            <button type="button" class="btn btn-quiet" onclick="switchMode('host')">
+              <i data-lucide="arrow-left" aria-hidden="true" width="16" height="16"></i>
+              <span>回大螢幕</span>
+            </button>
+          </div>
+
+          <!-- Form & Canvas Container -->
+          <div id="mobile-form-container">
+            <div class="mobile-form-grid">
+              <div class="field-group">
+                <label for="student-name" class="field-label">學生姓名（必填）</label>
+                <input type="text" id="student-name" class="pill-input" placeholder="例如：林芷晴" maxlength="20" oninput="clearFieldError('name')">
+                <span class="field-error" id="error-name" hidden>請先輸入學生姓名再送出簽到。</span>
+              </div>
+              <div class="field-group">
+                <label for="student-id" class="field-label">學號 / 座號（必填）</label>
+                <input type="text" id="student-id" class="pill-input" placeholder="例如：B11209015" maxlength="16" oninput="clearFieldError('id')">
+                <span class="field-error" id="error-id" hidden>請輸入學號或座號，方便老師核對出席。</span>
+              </div>
+            </div>
+
+            <div class="quick-fill-row" style="margin-top: var(--space-sm);">
+              <span class="sig-time">快速測試填入：</span>
+              <button type="button" class="chip-btn" onclick="fillQuickStudent('陳宇軒', 'B11304012')">陳宇軒</button>
+              <button type="button" class="chip-btn" onclick="fillQuickStudent('林芷晴', 'B11304028')">林芷晴</button>
+              <button type="button" class="chip-btn" onclick="fillQuickStudent('張柏豪', 'B11304035')">張柏豪</button>
+            </div>
+
+            <div style="margin-top: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);">
+              <div class="pad-header">
+                <label class="field-label" style="padding-left: 0;">觸控手寫簽名畫布</label>
+                <span class="sig-time" id="stroke-count-label">尚未落筆</span>
+              </div>
+
+              <div class="canvas-stage" id="canvas-stage">
+                <canvas id="signature-canvas" aria-label="手寫簽名畫布"></canvas>
+                <div class="canvas-watermark" id="canvas-watermark">
+                  <i data-lucide="pen-line" aria-hidden="true" width="28" height="28"></i>
+                  <span>請用手指或滑鼠在此簽寫姓名</span>
+                </div>
+              </div>
+              <span class="field-error" id="error-canvas" hidden>畫布還是空的喔！請先在上方畫布寫下您的簽名。</span>
+
+              <!-- Drawing Tools -->
+              <div class="draw-toolbar">
+                <div class="color-palette" role="group" aria-label="選擇筆劃顏色">
+                  <button type="button" class="color-swatch swatch-plum" data-color-token="--on-surface" aria-label="深梅黑筆色" aria-pressed="true" onclick="selectPenColor(this)"></button>
+                  <button type="button" class="color-swatch swatch-pink" data-color-token="--data-1" aria-label="桃紅筆色" aria-pressed="false" onclick="selectPenColor(this)"></button>
+                  <button type="button" class="color-swatch swatch-grape" data-color-token="--data-2" aria-label="葡萄紫筆色" aria-pressed="false" onclick="selectPenColor(this)"></button>
+                  <button type="button" class="color-swatch swatch-sky" data-color-token="--data-3" aria-label="天空藍筆色" aria-pressed="false" onclick="selectPenColor(this)"></button>
+                  <button type="button" class="color-swatch swatch-tangerine" data-color-token="--data-4" aria-label="活力橘筆色" aria-pressed="false" onclick="selectPenColor(this)"></button>
+                </div>
+
+                <div class="stroke-tools">
+                  <button type="button" class="width-btn" data-width="3" aria-pressed="false" onclick="selectPenWidth(this)">細</button>
+                  <button type="button" class="width-btn" data-width="5.5" aria-pressed="true" onclick="selectPenWidth(this)">中</button>
+                  <button type="button" class="width-btn" data-width="8.5" aria-pressed="false" onclick="selectPenWidth(this)">粗</button>
+                  <button type="button" class="btn btn-soft" style="min-height: 36px; padding: var(--space-xs) var(--space-md);" onclick="undoLastStroke()">
+                    <i data-lucide="undo-2" aria-hidden="true" width="15" height="15"></i>
+                    <span>復原</span>
+                  </button>
+                  <button type="button" class="btn btn-soft" style="min-height: 36px; padding: var(--space-xs) var(--space-md);" onclick="clearSignaturePad()">
+                    <i data-lucide="eraser" aria-hidden="true" width="15" height="15"></i>
+                    <span>重繪</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-top: var(--space-lg); display: flex; flex-direction: column; gap: var(--space-sm);">
+              <button type="button" class="btn btn-primary" style="width: 100%; min-height: 52px; font-size: var(--subhead-size);" onclick="submitMobileSignature()">
+                <i data-lucide="send" aria-hidden="true" width="20" height="20"></i>
+                <span>送出簽到，立即上牆！</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Success Celebration View -->
+          <div id="mobile-success-view" class="success-celebration" hidden>
+            <div class="success-badge-circle">
+              <i data-lucide="party-popper" aria-hidden="true" width="40" height="40"></i>
+            </div>
+            <div>
+              <span class="session-pill">簽到成功</span>
+              <h2 class="section-heading" id="success-greeting" style="margin-top: var(--space-sm);">耶！已完成課堂報到</h2>
+              <p class="course-subtitle" id="success-subtext">您的手寫簽名已透過即時通道同步至大螢幕看板。</p>
+            </div>
+            <div class="success-preview-card">
+              <svg id="success-preview-svg" class="sig-svg" viewBox="0 0 600 260" style="max-height: 150px;" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+            <div class="empty-actions" style="width: 100%;">
+              <button type="button" class="btn btn-primary" style="flex: 1 1 180px;" onclick="switchMode('host')">
+                <i data-lucide="monitor" aria-hidden="true" width="18" height="18"></i>
+                <span>查看大螢幕看板</span>
+              </button>
+              <button type="button" class="btn btn-secondary" style="flex: 1 1 180px;" onclick="resetMobileForNext()">
+                <i data-lucide="user-plus" aria-hidden="true" width="18" height="18"></i>
+                <span>下一位同學簽到</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Live Sync Toast Notification -->
+  <div id="live-toast" class="live-toast" role="status" aria-live="polite">
+    <i data-lucide="sparkles" aria-hidden="true" width="18" height="18"></i>
+    <span id="live-toast-text">收到新簽到！</span>
+  </div>
+
+  <api-shim></api-shim>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // Global State
+      const LOGICAL_W = 600;
+      const LOGICAL_H = 260;
+
+      const appState = {
+        mode: 'host',
+        courseName: `互動設計工作坊：即時簽到牆`,
+        targetCount: 32,
+        signatures: [],
+        inspectedId: null
+      };
+
+      // Drawing State
+      const drawState = {
+        strokes: [],
+        currentStroke: null,
+        isDrawing: false,
+        colorToken: '--on-surface',
+        lineWidth: 5.5
+      };
+
+      let broadcastChannel = null;
+      let toastTimer = null;
+
+      function getTokenColor(tokenName) {
+        const val = getComputedStyle(document.documentElement).getPropertyValue(tokenName).trim();
+        return val || '#2e1a28';
+      }
+
+      // Deterministic 25x25 QR-Matrix SVG Generator (Version 2 layout with Finder + Alignment patterns)
+      function renderQrSvg(seedText) {
+        const svg = document.getElementById('qr-code-svg');
+        if (!svg) return;
+
+        const size = 25;
+        const grid = Array.from({ length: size }, () => Array(size).fill(null));
+
+        function placeFinder(r0, c0) {
+          for (let r = -1; r <= 7; r++) {
+            for (let c = -1; c <= 7; c++) {
+              const rr = r0 + r;
+              const cc = c0 + c;
+              if (rr < 0 || rr >= size || cc < 0 || cc >= size) continue;
+              if (r === -1 || r === 7 || c === -1 || c === 7) {
+                grid[rr][cc] = 0;
+              } else if (r === 0 || r === 6 || c === 0 || c === 6) {
+                grid[rr][cc] = 1;
+              } else if (r >= 2 && r <= 4 && c >= 2 && c <= 4) {
+                grid[rr][cc] = 1;
+              } else {
+                grid[rr][cc] = 0;
+              }
+            }
+          }
+        }
+
+        function placeAlignment(rCenter, cCenter) {
+          for (let r = -2; r <= 2; r++) {
+            for (let c = -2; c <= 2; c++) {
+              const rr = rCenter + r;
+              const cc = cCenter + c;
+              if (Math.abs(r) === 2 || Math.abs(c) === 2 || (r === 0 && c === 0)) {
+                grid[rr][cc] = 1;
+              } else {
+                grid[rr][cc] = 0;
+              }
+            }
+          }
+        }
+
+        placeFinder(0, 0);
+        placeFinder(0, size - 7);
+        placeFinder(size - 7, 0);
+        placeAlignment(18, 18);
+
+        for (let i = 8; i < size - 8; i++) {
+          if (grid[6][i] === null) grid[6][i] = i % 2 === 0 ? 1 : 0;
+          if (grid[i][6] === null) grid[i][6] = i % 2 === 0 ? 1 : 0;
+        }
+        grid[size - 8][8] = 1;
+
+        let hash = 2166136261;
+        for (let i = 0; i < seedText.length; i++) {
+          hash ^= seedText.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (grid[r][c] !== null) continue;
+            hash ^= (r * 31 + c * 17);
+            hash = Math.imul(hash, 16777619);
+            grid[r][c] = ((hash >>> 0) % 100) < 52 ? 1 : 0;
+          }
+        }
+
+        const ink = getTokenColor('--on-surface');
+        const accent = getTokenColor('--primary');
+        let rects = '';
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            if (grid[r][c] === 1) {
+              const isCenterFinder = (r >= 2 && r <= 4 && c >= 2 && c <= 4) ||
+                (r >= 2 && r <= 4 && c >= size - 5 && c <= size - 3) ||
+                (r >= size - 5 && r <= size - 3 && c >= 2 && c <= 4);
+              const fill = isCenterFinder ? accent : ink;
+              rects += `<rect x="${c}" y="${r}" width="0.9" height="0.9" rx="0.22" fill="${fill}" />`;
+            }
+          }
+        }
+        svg.innerHTML = rects;
+      }
+
+      // Smooth Quadratic Bezier SVG Path builder from stroke points
+      function buildSmoothPathD(points) {
+        if (!points || points.length === 0) return '';
+        if (points.length === 1) {
+          const p = points[0];
+          return `M ${p[0]} ${p[1]} L ${p[0] + 0.1} ${p[1] + 0.1}`;
+        }
+        let d = `M ${points[0][0]} ${points[0][1]}`;
+        for (let i = 1; i < points.length - 1; i++) {
+          const midX = ((points[i][0] + points[i + 1][0]) / 2).toFixed(1);
+          const midY = ((points[i][1] + points[i + 1][1]) / 2).toFixed(1);
+          d += ` Q ${points[i][0]} ${points[i][1]} ${midX} ${midY}`;
+        }
+        const last = points[points.length - 1];
+        d += ` L ${last[0]} ${last[1]}`;
+        return d;
+      }
+
+      function buildSignatureSvgMarkup(strokes, animateReplay) {
+        if (!strokes || strokes.length === 0) return '';
+        return strokes.map(function (st, idx) {
+          const d = buildSmoothPathD(st.points);
+          const color = st.colorToken ? getTokenColor(st.colorToken) : getTokenColor('--on-surface');
+          const width = st.width || 5;
+          const animStyle = animateReplay
+            ? `stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: strokeReveal 650ms ease-out ${idx * 140}ms forwards;`
+            : '';
+          return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" style="${animStyle}" />`;
+        }).join('');
+      }
+
+      // Persistence via notebookAppApi
+      async function savePersistentState() {
+        if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === 'function') {
+          try {
+            await window.notebookAppApi.setAppState({
+              courseName: appState.courseName,
+              targetCount: appState.targetCount,
+              signatures: appState.signatures
+            });
+          } catch (err) {
+            // Silently ignore if payload exceeds limits
+          }
+        }
+      }
+
+      async function loadPersistentState() {
+        const saved = (window.notebookAppApi && typeof window.notebookAppApi.getAppState === 'function')
+          ? await window.notebookAppApi.getAppState()
+          : null;
+        if (saved && typeof saved === 'object') {
+          if (typeof saved.courseName === 'string' && saved.courseName.trim()) {
+            appState.courseName = saved.courseName.trim();
+          }
+          if (typeof saved.targetCount === 'number' && saved.targetCount >= 1) {
+            appState.targetCount = saved.targetCount;
+          }
+          if (Array.isArray(saved.signatures)) {
+            appState.signatures = saved.signatures;
+          }
+        }
+      }
+
+      // BroadcastChannel Cross-Tab Real-Time Sync
+      function initBroadcastSync() {
+        if (typeof BroadcastChannel !== 'function') return;
+        broadcastChannel = new BroadcastChannel('classroom_checkin_channel_v1');
+        broadcastChannel.onmessage = function (event) {
+          const msg = event.data;
+          if (!msg || typeof msg !== 'object') return;
+          if (msg.type === 'NEW_SIGNATURE' && msg.payload) {
+            const exists = appState.signatures.some(function (s) { return s.id === msg.payload.id; });
+            if (!exists) {
+              msg.payload.isFresh = true;
+              appState.signatures.unshift(msg.payload);
+              savePersistentState();
+              renderHostDashboard(true);
+              showToast(`${msg.payload.name} 已從另一分頁完成簽到！`);
+            }
+          } else if (msg.type === 'CLEAR_ALL') {
+            appState.signatures = [];
+            appState.inspectedId = null;
+            closeInspectPanel();
+            savePersistentState();
+            renderHostDashboard(false);
+          } else if (msg.type === 'COURSE_UPDATED' && msg.payload) {
+            appState.courseName = msg.payload.courseName;
+            appState.targetCount = msg.payload.targetCount;
+            savePersistentState();
+            renderCourseInfo();
+            renderHostDashboard(false);
+          }
+        };
+      }
+
+      function showToast(message) {
+        const toast = document.getElementById('live-toast');
+        const textEl = document.getElementById('live-toast-text');
+        if (!toast || !textEl) return;
+        textEl.textContent = message;
+        toast.classList.add('is-visible');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          toast.classList.remove('is-visible');
+        }, 3200);
+      }
+
+      // Mode Switching
+      window.switchMode = function switchMode(targetMode) {
+        appState.mode = targetMode === 'mobile' ? 'mobile' : 'host';
+        const hostView = document.getElementById('view-host');
+        const mobileView = document.getElementById('view-mobile');
+        const btnHost = document.getElementById('btn-mode-host');
+        const btnMobile = document.getElementById('btn-mode-mobile');
+
+        if (hostView) hostView.hidden = appState.mode !== 'host';
+        if (mobileView) mobileView.hidden = appState.mode !== 'mobile';
+        if (btnHost) btnHost.setAttribute('aria-pressed', appState.mode === 'host' ? 'true' : 'false');
+        if (btnMobile) btnMobile.setAttribute('aria-pressed', appState.mode === 'mobile' ? 'true' : 'false');
+
+        if (appState.mode === 'mobile') {
+          const successBox = document.getElementById('mobile-success-view');
+          if (successBox && !successBox.hidden) {
+            resetMobileForNext();
+          } else {
+            requestAnimationFrame(function () {
+              resizeSignatureCanvas();
+            });
+          }
+        } else {
+          renderHostDashboard(false);
+        }
+      };
+
+      window.handleQrKeydown = function handleQrKeydown(event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          switchMode('mobile');
+        }
+      };
+
+      // Course Settings
+      window.toggleCourseSettings = function toggleCourseSettings() {
+        const panel = document.getElementById('course-settings-panel');
+        const btn = document.getElementById('btn-toggle-settings');
+        if (!panel || !btn) return;
+        const isHidden = panel.hidden;
+        panel.hidden = !isHidden;
+        btn.setAttribute('aria-expanded', isHidden ? 'true' : 'false');
+      };
+
+      window.saveCourseSettings = function saveCourseSettings() {
+        const nameInput = document.getElementById('input-course-name');
+        const targetInput = document.getElementById('input-target-count');
+        if (!nameInput || !targetInput) return;
+
+        const newName = nameInput.value.trim() || `互動設計工作坊：即時簽到牆`;
+        const parsedTarget = parseInt(targetInput.value, 10);
+        const newTarget = (!isNaN(parsedTarget) && parsedTarget >= 1 && parsedTarget <= 500) ? parsedTarget : 32;
+
+        appState.courseName = newName;
+        appState.targetCount = newTarget;
+
+        renderCourseInfo();
+        renderHostDashboard(false);
+        savePersistentState();
+
+        if (broadcastChannel) {
+          broadcastChannel.postMessage({
+            type: 'COURSE_UPDATED',
+            payload: { courseName: newName, targetCount: newTarget }
+          });
+        }
+
+        const panel = document.getElementById('course-settings-panel');
+        const btn = document.getElementById('btn-toggle-settings');
+        if (panel) panel.hidden = true;
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        showToast(`已更新課程設定：${newName}`);
+      };
+
+      function renderCourseInfo() {
+        const hostTitle = document.getElementById('host-course-title');
+        const mobileTitle = document.getElementById('mobile-course-heading');
+        const nameInput = document.getElementById('input-course-name');
+        const targetInput = document.getElementById('input-target-count');
+
+        if (hostTitle) {
+          const parts = appState.courseName.split('：');
+          if (parts.length >= 2) {
+            hostTitle.innerHTML = `${escapeHtml(parts[0])}：<em>${escapeHtml(parts.slice(1).join('：'))}</em>`;
+          } else {
+            hostTitle.innerHTML = `<em>${escapeHtml(appState.courseName)}</em>`;
+          }
+        }
+        if (mobileTitle) mobileTitle.textContent = appState.courseName;
+        if (nameInput) nameInput.value = appState.courseName;
+        if (targetInput) targetInput.value = String(appState.targetCount);
+        renderQrSvg(appState.courseName);
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      // Host Dashboard Render
+      function renderHostDashboard(animateCounter) {
+        const count = appState.signatures.length;
+        const target = Math.max(1, appState.targetCount);
+        const pct = Math.min(100, Math.round((count / target) * 100));
+
+        const counterEl = document.getElementById('host-counter-value');
+        const progressLabel = document.getElementById('host-progress-label');
+        const progressFill = document.getElementById('host-progress-fill');
+        const progressBar = document.getElementById('host-progress-bar');
+        const latestText = document.getElementById('host-latest-text');
+
+        if (counterEl) {
+          counterEl.textContent = String(count);
+          if (animateCounter) {
+            counterEl.classList.remove('is-bouncing');
+            void counterEl.offsetWidth;
+            counterEl.classList.add('is-bouncing');
+          }
+        }
+        if (progressLabel) progressLabel.textContent = `${count} / ${target} 人 (${pct}%)`;
+        if (progressFill) progressFill.style.width = `${pct}%`;
+        if (progressBar) progressBar.setAttribute('aria-valuenow', String(pct));
+
+        if (latestText) {
+          if (count === 0) {
+            latestText.textContent = `等待第一位同學報到中…`;
+          } else {
+            const latest = appState.signatures[0];
+            latestText.textContent = `最新報到：${latest.name}（${latest.studentId}）· ${latest.timeLabel}`;
+          }
+        }
+
+        renderGallery();
+      }
+
+      window.renderGallery = function renderGallery() {
+        const grid = document.getElementById('signature-grid');
+        const emptyEl = document.getElementById('gallery-empty');
+        const searchEl = document.getElementById('gallery-search');
+        const sortEl = document.getElementById('gallery-sort');
+        if (!grid || !emptyEl) return;
+
+        const query = searchEl ? searchEl.value.trim().toLowerCase() : '';
+        const sortBy = sortEl ? sortEl.value : 'newest';
+
+        let list = appState.signatures.slice();
+        if (query) {
+          list = list.filter(function (item) {
+            return item.name.toLowerCase().includes(query) ||
+              item.studentId.toLowerCase().includes(query);
+          });
+        }
+
+        if (sortBy === 'oldest') {
+          list.sort(function (a, b) { return a.timestamp - b.timestamp; });
+        } else if (sortBy === 'studentId') {
+          list.sort(function (a, b) { return a.studentId.localeCompare(b.studentId, 'zh-Hant'); });
+        } else {
+          list.sort(function (a, b) { return b.timestamp - a.timestamp; });
+        }
+
+        if (appState.signatures.length === 0) {
+          emptyEl.hidden = false;
+          grid.innerHTML = '';
+          return;
+        }
+
+        emptyEl.hidden = true;
+        if (list.length === 0) {
+          grid.innerHTML = `<div class="card card-sky" style="grid-column: 1 / -1; text-align: center;">找不到符合「${escapeHtml(query)}」的簽到紀錄，請試試其他關鍵字。</div>`;
+          return;
+        }
+
+        grid.innerHTML = list.map(function (item, idx) {
+          const freshBadge = item.isFresh ? `<span class="sig-new-badge">NEW</span>` : '';
+          const enterClass = item.isFresh ? 'is-entering' : '';
+          const svgInner = buildSignatureSvgMarkup(item.strokes, false);
+          return `
+            <div class="sig-card-wrap">
+              <article class="sig-card ${enterClass}" tabindex="0" role="button"
+                aria-label="檢視 ${escapeHtml(item.name)} 的簽名"
+                onclick="inspectSignature('${item.id}')"
+                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();inspectSignature('${item.id}');}">
+                <div class="sig-paper">
+                  ${freshBadge}
+                  <svg class="sig-svg" viewBox="0 0 ${LOGICAL_W} ${LOGICAL_H}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    ${svgInner}
+                  </svg>
+                </div>
+                <div class="sig-card-footer">
+                  <div style="min-width: 0; flex: 1;">
+                    <h3 class="sig-student-name">${escapeHtml(item.name)}</h3>
+                    <div class="sig-student-meta">
+                      <span class="student-id-tag">${escapeHtml(item.studentId)}</span>
+                      <span class="sig-time">${escapeHtml(item.timeLabel)}</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            </div>
+          `;
+        }).join('');
+
+        // Clear isFresh flag after first render so re-sorts don't replay entry unnecessarily
+        appState.signatures.forEach(function (item) {
+          if (item.isFresh) item.isFresh = false;
+        });
+      };
+
+      // Signature Inspector
+      window.inspectSignature = function inspectSignature(id) {
+        const item = appState.signatures.find(function (s) { return s.id === id; });
+        if (!item) return;
+        appState.inspectedId = id;
+
+        const panel = document.getElementById('inspect-panel');
+        const titleEl = document.getElementById('inspect-student-title');
+        const svgEl = document.getElementById('inspect-svg');
+        if (!panel || !titleEl || !svgEl) return;
+
+        titleEl.textContent = `${item.name}（${item.studentId}）· ${item.timeLabel}`;
+        svgEl.innerHTML = buildSignatureSvgMarkup(item.strokes, true);
+        panel.hidden = false;
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      };
+
+      window.replayInspectedStroke = function replayInspectedStroke() {
+        if (!appState.inspectedId) return;
+        const item = appState.signatures.find(function (s) { return s.id === appState.inspectedId; });
+        const svgEl = document.getElementById('inspect-svg');
+        if (!item || !svgEl) return;
+        svgEl.innerHTML = '';
+        requestAnimationFrame(function () {
+          svgEl.innerHTML = buildSignatureSvgMarkup(item.strokes, true);
+        });
+      };
+
+      window.closeInspectPanel = function closeInspectPanel() {
+        appState.inspectedId = null;
+        const panel = document.getElementById('inspect-panel');
+        if (panel) panel.hidden = true;
+      };
+
+      // Inline two-step Clear All
+      window.clearAllCheckins = function clearAllCheckins(btn) {
+        if (!btn) return;
+        if (appState.signatures.length === 0) {
+          showToast(`目前已經沒有簽到紀錄囉！`);
+          return;
+        }
+        if (btn.dataset.armed !== 'true') {
+          btn.dataset.armed = 'true';
+          btn.textContent = `再點一次確認清空 (${appState.signatures.length})`;
+          setTimeout(function () {
+            if (btn.dataset.armed === 'true') {
+              btn.dataset.armed = 'false';
+              btn.innerHTML = `<i data-lucide="trash-2" aria-hidden="true" width="16" height="16"></i><span>清空紀錄</span>`;
+              if (window.lucide) window.lucide.createIcons();
+            }
+          }, 4000);
+          return;
+        }
+
+        btn.dataset.armed = 'false';
+        btn.innerHTML = `<i data-lucide="trash-2" aria-hidden="true" width="16" height="16"></i><span>清空紀錄</span>`;
+        if (window.lucide) window.lucide.createIcons();
+
+        appState.signatures = [];
+        closeInspectPanel();
+        savePersistentState();
+        renderHostDashboard(false);
+        if (broadcastChannel) broadcastChannel.postMessage({ type: 'CLEAR_ALL' });
+        showToast(`已清空所有簽到紀錄`);
+      };
+
+      // Export CSV via notebookAppApi
+      window.exportAttendanceCsv = function exportAttendanceCsv() {
+        if (appState.signatures.length === 0) {
+          showToast(`尚未有簽到資料可匯出。`);
+          return;
+        }
+        const header = `\uFEFF序號,姓名,學號,簽到時間,課程名稱\n`;
+        const rows = appState.signatures.slice().reverse().map(function (item, idx) {
+          return `${idx + 1},"${item.name.replace(/"/g, '""')}","${item.studentId.replace(/"/g, '""')}","${item.timeLabel}","${appState.courseName.replace(/"/g, '""')}"`;
+        }).join('\n');
+        const csvContent = header + rows;
+
+        if (window.notebookAppApi && typeof window.notebookAppApi.triggerFileDownload === 'function') {
+          window.notebookAppApi.triggerFileDownload({
+            content: csvContent,
+            contentType: 'text/csv',
+            encoding: 'UTF-8',
+            filename: 'classroom_attendance.csv'
+          });
+        } else {
+          const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'classroom_attendance.csv';
+          link.click();
+          URL.revokeObjectURL(url);
+        }
+        showToast(`已匯出 ${appState.signatures.length} 筆簽到名冊！`);
+      };
+
+      // Procedural Handwriting Simulator for quick demos
+      const DEMO_STUDENTS = [
+        { name: `陳柏宇`, id: `B11302008`, color: `--on-surface` },
+        { name: `黃品臻`, id: `B11302014`, color: `--data-1` },
+        { name: `張家豪`, id: `B11302021`, color: `--data-2` },
+        { name: `吳佩珊`, id: `B11302033`, color: `--data-3` },
+        { name: `劉子謙`, id: `B11302042`, color: `--data-4` },
+        { name: `周語彤`, id: `B11302057`, color: `--data-1` },
+        { name: `蔡承翰`, id: `B11302061`, color: `--data-2` }
+      ];
+
+      function generateProceduralSignatureStrokes(colorToken) {
+        const strokes = [];
+        const baseY = 100 + Math.random() * 55;
+        const startX = 75 + Math.random() * 40;
+        const glyphCount = 3;
+
+        for (let g = 0; g < glyphCount; g++) {
+          const gx = startX + g * 145;
+          const strokeCount = 2 + Math.floor(Math.random() * 2);
+          for (let s = 0; s < strokeCount; s++) {
+            const pts = [];
+            const segments = 5 + Math.floor(Math.random() * 4);
+            let px = gx + (Math.random() * 35);
+            let py = baseY + (Math.random() * 50 - 25);
+            pts.push([Math.round(px), Math.round(py)]);
+            for (let k = 0; k < segments; k++) {
+              px += 18 + Math.random() * 26 - 8;
+              py += (Math.random() * 54 - 27);
+              px = Math.max(30, Math.min(LOGICAL_W - 30, px));
+              py = Math.max(30, Math.min(LOGICAL_H - 30, py));
+              pts.push([Math.round(px), Math.round(py)]);
+            }
+            strokes.push({
+              colorToken: colorToken,
+              width: 5.5,
+              points: pts
+            });
+          }
+        }
+        // Flourish underline
+        strokes.push({
+          colorToken: colorToken,
+          width: 4,
+          points: [
+            [Math.round(startX), Math.round(baseY + 72)],
+            [Math.round(startX + 190), Math.round(baseY + 62)],
+            [Math.round(startX + 380), Math.round(baseY + 68)]
+          ]
+        });
+        return strokes;
+      }
+
+      function formatNowTime() {
+        const d = new Date();
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const ss = String(d.getSeconds()).padStart(2, '0');
+        return `${hh}:${mm}:${ss}`;
+      }
+
+      function addSignatureEntry(name, studentId, strokes, broadcastIt) {
+        const entry = {
+          id: `sig_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          name: name,
+          studentId: studentId,
+          timeLabel: formatNowTime(),
+          timestamp: Date.now(),
+          strokes: strokes,
+          isFresh: true
+        };
+        appState.signatures.unshift(entry);
+        savePersistentState();
+        if (broadcastIt && broadcastChannel) {
+          broadcastChannel.postMessage({ type: 'NEW_SIGNATURE', payload: entry });
+        }
+        return entry;
+      }
+
+      window.simulateRandomStudent = function simulateRandomStudent() {
+        const usedIds = new Set(appState.signatures.map(function (s) { return s.studentId; }));
+        const available = DEMO_STUDENTS.filter(function (d) { return !usedIds.has(d.id); });
+        const picked = available.length > 0
+          ? available[Math.floor(Math.random() * available.length)]
+          : {
+              name: `同學 ${appState.signatures.length + 1}`,
+              id: `B1130${String(1000 + appState.signatures.length + 1)}`,
+              color: [`--on-surface`, `--data-1`, `--data-2`, `--data-3`, `--data-4`][appState.signatures.length % 5]
+            };
+        const strokes = generateProceduralSignatureStrokes(picked.color);
+        const entry = addSignatureEntry(picked.name, picked.id, strokes, true);
+        renderHostDashboard(true);
+        showToast(`${entry.name}（${entry.studentId}）剛完成簽到！`);
+      };
+
+      window.loadSampleStudents = function loadSampleStudents() {
+        for (let i = 0; i < 3; i++) {
+          const demo = DEMO_STUDENTS[i];
+          const strokes = generateProceduralSignatureStrokes(demo.color);
+          addSignatureEntry(demo.name, demo.id, strokes, true);
+        }
+        renderHostDashboard(true);
+        showToast(`已載入 3 位示範同學手寫簽名！`);
+      };
+
+      // Mobile Signature Canvas Pad
+      function initSignaturePad() {
+        const canvas = document.getElementById('signature-canvas');
+        if (!canvas) return;
+
+        resizeSignatureCanvas();
+
+        canvas.addEventListener('pointerdown', function (e) {
+          e.preventDefault();
+          canvas.setPointerCapture(e.pointerId);
+          const pt = getLogicalPoint(canvas, e);
+          drawState.isDrawing = true;
+          drawState.currentStroke = {
+            colorToken: drawState.colorToken,
+            width: drawState.lineWidth,
+            points: [pt]
+          };
+          const stage = document.getElementById('canvas-stage');
+          if (stage) stage.classList.add('is-drawing');
+          clearFieldError('canvas');
+          redrawCanvas();
+        });
+
+        canvas.addEventListener('pointermove', function (e) {
+          if (!drawState.isDrawing || !drawState.currentStroke) return;
+          e.preventDefault();
+          const pt = getLogicalPoint(canvas, e);
+          const pts = drawState.currentStroke.points;
+          const prev = pts[pts.length - 1];
+          const dist = Math.hypot(pt[0] - prev[0], pt[1] - prev[1]);
+          if (dist >= 2.2) {
+            pts.push(pt);
+            redrawCanvas();
+          }
+        });
+
+        function finishStroke() {
+          if (!drawState.isDrawing) return;
+          drawState.isDrawing = false;
+          if (drawState.currentStroke && drawState.currentStroke.points.length > 0) {
+            drawState.strokes.push(drawState.currentStroke);
+          }
+          drawState.currentStroke = null;
+          const stage = document.getElementById('canvas-stage');
+          if (stage) stage.classList.remove('is-drawing');
+          updateWatermarkAndCount();
+          redrawCanvas();
+        }
+
+        canvas.addEventListener('pointerup', finishStroke);
+        canvas.addEventListener('pointercancel', finishStroke);
+      }
+
+      function resizeSignatureCanvas() {
+        const canvas = document.getElementById('signature-canvas');
+        if (!canvas) return;
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        redrawCanvas();
+      }
+
+      function getLogicalPoint(canvas, event) {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) / rect.width) * LOGICAL_W;
+        const y = ((event.clientY - rect.top) / rect.height) * LOGICAL_H;
+        return [
+          Math.max(0, Math.min(LOGICAL_W, Math.round(x * 10) / 10)),
+          Math.max(0, Math.min(LOGICAL_H, Math.round(y * 10) / 10))
+        ];
+      }
+
+      function redrawCanvas() {
+        const canvas = document.getElementById('signature-canvas');
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const scaleX = canvas.width / LOGICAL_W;
+        const scaleY = canvas.height / LOGICAL_H;
+        const scaleAvg = (scaleX + scaleY) / 2;
+
+        const all = drawState.currentStroke
+          ? drawState.strokes.concat([drawState.currentStroke])
+          : drawState.strokes;
+
+        all.forEach(function (st) {
+          const pts = st.points;
+          if (!pts || pts.length === 0) return;
+          ctx.save();
+          ctx.strokeStyle = getTokenColor(st.colorToken);
+          ctx.fillStyle = getTokenColor(st.colorToken);
+          ctx.lineWidth = (st.width || 5) * scaleAvg;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          if (pts.length === 1) {
+            ctx.beginPath();
+            ctx.arc(pts[0][0] * scaleX, pts[0][1] * scaleY, (ctx.lineWidth / 2), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+            return;
+          }
+
+          ctx.beginPath();
+          ctx.moveTo(pts[0][0] * scaleX, pts[0][1] * scaleY);
+          for (let i = 1; i < pts.length - 1; i++) {
+            const xc = ((pts[i][0] + pts[i + 1][0]) / 2) * scaleX;
+            const yc = ((pts[i][1] + pts[i + 1][1]) / 2) * scaleY;
+            ctx.quadraticCurveTo(pts[i][0] * scaleX, pts[i][1] * scaleY, xc, yc);
+          }
+          const last = pts[pts.length - 1];
+          ctx.lineTo(last[0] * scaleX, last[1] * scaleY);
+          ctx.stroke();
+          ctx.restore();
+        });
+
+        updateWatermarkAndCount();
+      }
+
+      function updateWatermarkAndCount() {
+        const watermark = document.getElementById('canvas-watermark');
+        const label = document.getElementById('stroke-count-label');
+        const hasStrokes = drawState.strokes.length > 0 || drawState.isDrawing;
+        if (watermark) {
+          watermark.classList.toggle('is-hidden', hasStrokes);
+        }
+        if (label) {
+          label.textContent = drawState.strokes.length > 0
+            ? `已繪製 ${drawState.strokes.length} 筆`
+            : `尚未落筆`;
+        }
+      }
+
+      window.selectPenColor = function selectPenColor(btn) {
+        if (!btn) return;
+        const token = btn.getAttribute('data-color-token') || '--on-surface';
+        drawState.colorToken = token;
+        document.querySelectorAll('.color-swatch').forEach(function (el) {
+          el.setAttribute('aria-pressed', el === btn ? 'true' : 'false');
+        });
+      };
+
+      window.selectPenWidth = function selectPenWidth(btn) {
+        if (!btn) return;
+        const w = parseFloat(btn.getAttribute('data-width') || '5.5');
+        drawState.lineWidth = w;
+        document.querySelectorAll('.width-btn').forEach(function (el) {
+          el.setAttribute('aria-pressed', el === btn ? 'true' : 'false');
+        });
+      };
+
+      window.undoLastStroke = function undoLastStroke() {
+        if (drawState.strokes.length === 0) return;
+        drawState.strokes.pop();
+        redrawCanvas();
+      };
+
+      window.clearSignaturePad = function clearSignaturePad() {
+        drawState.strokes = [];
+        drawState.currentStroke = null;
+        redrawCanvas();
+      };
+
+      window.fillQuickStudent = function fillQuickStudent(name, id) {
+        const nameEl = document.getElementById('student-name');
+        const idEl = document.getElementById('student-id');
+        if (nameEl) nameEl.value = name;
+        if (idEl) idEl.value = id;
+        clearFieldError('name');
+        clearFieldError('id');
+      };
+
+      window.clearFieldError = function clearFieldError(which) {
+        if (which === 'name') {
+          const input = document.getElementById('student-name');
+          const err = document.getElementById('error-name');
+          if (input) input.classList.remove('is-error');
+          if (err) err.hidden = true;
+        } else if (which === 'id') {
+          const input = document.getElementById('student-id');
+          const err = document.getElementById('error-id');
+          if (input) input.classList.remove('is-error');
+          if (err) err.hidden = true;
+        } else if (which === 'canvas') {
+          const stage = document.getElementById('canvas-stage');
+          const err = document.getElementById('error-canvas');
+          if (stage) stage.classList.remove('is-error');
+          if (err) err.hidden = true;
+        }
+      };
+
+      window.submitMobileSignature = function submitMobileSignature() {
+        const nameEl = document.getElementById('student-name');
+        const idEl = document.getElementById('student-id');
+        const nameVal = nameEl ? nameEl.value.trim() : '';
+        const idVal = idEl ? idEl.value.trim() : '';
+
+        let hasError = false;
+        if (!nameVal) {
+          if (nameEl) nameEl.classList.add('is-error');
+          const errName = document.getElementById('error-name');
+          if (errName) errName.hidden = false;
+          hasError = true;
+        }
+        if (!idVal) {
+          if (idEl) idEl.classList.add('is-error');
+          const errId = document.getElementById('error-id');
+          if (errId) errId.hidden = false;
+          hasError = true;
+        }
+        if (drawState.strokes.length === 0) {
+          const stage = document.getElementById('canvas-stage');
+          const errCanvas = document.getElementById('error-canvas');
+          if (stage) stage.classList.add('is-error');
+          if (errCanvas) errCanvas.hidden = false;
+          hasError = true;
+        }
+
+        if (hasError) return;
+
+        const strokesCopy = drawState.strokes.map(function (st) {
+          return {
+            colorToken: st.colorToken,
+            width: st.width,
+            points: st.points.map(function (p) { return [p[0], p[1]]; })
+          };
+        });
+
+        const entry = addSignatureEntry(nameVal, idVal, strokesCopy, true);
+
+        // Show celebration screen
+        const formBox = document.getElementById('mobile-form-container');
+        const successBox = document.getElementById('mobile-success-view');
+        const greeting = document.getElementById('success-greeting');
+        const previewSvg = document.getElementById('success-preview-svg');
+
+        if (greeting) greeting.textContent = `耶！${entry.name} 已完成簽到！`;
+        if (previewSvg) previewSvg.innerHTML = buildSignatureSvgMarkup(entry.strokes, true);
+        if (formBox) formBox.hidden = true;
+        if (successBox) successBox.hidden = false;
+
+        showToast(`${entry.name} 簽到已同步至大螢幕看板！`);
+      };
+
+      window.resetMobileForNext = function resetMobileForNext() {
+        const nameEl = document.getElementById('student-name');
+        const idEl = document.getElementById('student-id');
+        const formBox = document.getElementById('mobile-form-container');
+        const successBox = document.getElementById('mobile-success-view');
+
+        if (nameEl) nameEl.value = '';
+        if (idEl) idEl.value = '';
+        clearSignaturePad();
+
+        if (successBox) successBox.hidden = true;
+        if (formBox) formBox.hidden = false;
+        requestAnimationFrame(function () {
+          resizeSignatureCanvas();
+        });
+      };
+
+      // Init Lifecycle
+      document.addEventListener('DOMContentLoaded', async function () {
+        await loadPersistentState();
+        initBroadcastSync();
+        initSignaturePad();
+        renderCourseInfo();
+
+        // Check URL hash or mobile clientType
+        const isHashMobile = window.location.hash === '#mobile';
+        const isMobileClient = window.notebookAppApi && window.notebookAppApi.clientType === 'notebooklm-mobile';
+        if (isHashMobile || isMobileClient) {
+          switchMode('mobile');
+        } else {
+          renderHostDashboard(false);
+        }
+
+        window.addEventListener('resize', function () {
+          if (appState.mode === 'mobile') {
+            resizeSignatureCanvas();
+          }
+        });
+
+        if (window.lucide) {
+          window.lucide.createIcons();
+        }
+
+        if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === 'function') {
+          window.notebookAppApi.notifyAppReady();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
